@@ -702,6 +702,17 @@ c106 -66 185 -114 228 -138 17 -10 69 -44 114 -74 69 -46 90 -55 127 -55 46 0
     if (tipObj) tip.style.transform = `translate(${e.clientX + 16}px, ${e.clientY + 14}px)`;
   });
 
+  // Celular: como no hay cursor, la etiqueta se queda pegada al objeto mientras está en pantalla
+  function etiquetaMovil() {
+    const o = objetos.find(o => enPantalla(o.el));
+    if (!o) { tip.classList.remove('on'); return; }
+    const r = o.el.getBoundingClientRect();
+    const texto = o.etiqueta();
+    if (tip.textContent !== texto) tip.textContent = texto;
+    tip.style.transform = `translate(${(r.left + r.width * 0.78).toFixed(1)}px, ${(r.top + r.height * 0.58).toFixed(1)}px)`;
+    tip.classList.add('on');
+  }
+
   // Celular: la pista de abajo cambia cuando un objeto tocable entra en pantalla
   let pistaActual = noHover ? '← desliza →' : null;
   function setPista(texto) {
@@ -761,6 +772,7 @@ c106 -66 185 -114 228 -138 17 -10 69 -44 114 -74 69 -46 90 -55 127 -55 46 0
       current = Math.min(1, Math.max(0, current));
     }
     scene.style.transform = `translate3d(${-current * maxShift()}px,0,0)`;
+    if (noHover) etiquetaMovil();
 
     // Humo
     if (!reduceMotion) {
