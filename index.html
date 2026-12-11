@@ -278,6 +278,27 @@
     transition: opacity 1.2s;
   }
   .hint.gone { opacity: 0; }
+  .hint.toca { opacity: .9; }
+
+  /* Etiqueta que sigue al cursor sobre los objetos tocables (computador) */
+  .tip {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 4;
+    pointer-events: none;
+    padding: .35em .65em;
+    font-size: .72rem;
+    letter-spacing: .14em;
+    text-transform: lowercase;
+    white-space: nowrap;
+    color: var(--ink);
+    background: rgba(167, 191, 217, .92);
+    opacity: 0;
+    transition: opacity .2s;
+  }
+  .tip.on { opacity: 1; }
+  body.lights-off .tip { color: #eef2fa; background: rgba(64, 76, 118, .88); }
 
   /* ---------- Animaciones ---------- */
   @keyframes wave {
@@ -304,6 +325,8 @@
       top: auto;
       bottom: calc(1rem + env(safe-area-inset-bottom));
     }
+    /* La pista de objetos va una línea más arriba, para no chocar con @bar.rumor */
+    .hint.toca { bottom: calc(3.2rem + env(safe-area-inset-bottom)); }
   }
 
   @media (max-width: 600px) {
@@ -532,6 +555,7 @@ c106 -66 185 -114 228 -138 17 -10 69 -44 114 -74 69 -46 90 -55 127 -55 46 0
 
 
   <p class="hint" id="hint">← mueve →</p>
+  <p class="tip" id="tip" aria-hidden="true"></p>
 
   <p class="label tl">bar · restaurante</p>
   <p class="label tr"><span class="dot"></span>muy pronto</p>
@@ -591,7 +615,7 @@ c106 -66 185 -114 228 -138 17 -10 69 -44 114 -74 69 -46 90 -55 127 -55 46 0
       lastX = e.clientX;
       lastT = e.timeStamp;
       pointer = { x: e.clientX, y: e.clientY };
-      hint.classList.add('gone');
+      if (pistaActual === '← desliza →') setPista(null);
     });
     const release = () => {
       if (!dragging) return;
@@ -620,6 +644,8 @@ c106 -66 185 -114 228 -138 17 -10 69 -44 114 -74 69 -46 90 -55 127 -55 46 0
     clearTimeout(flickerTimer);
     document.body.classList.remove('flickering');
     lightsOn = !lightsOn;
+    usados.add(lamp);
+    if (tipObj) tip.textContent = tipObj.etiqueta();
     lamp.setAttribute('aria-pressed', String(lightsOn));
     lamp.setAttribute('aria-label', lightsOn ? 'Apagar la luz' : 'Prender la luz');
 
@@ -640,6 +666,69 @@ c106 -66 185 -114 228 -138 17 -10 69 -44 114 -74 69 -46 90 -55 127 -55 46 0
     };
     tick();
   });
+
+  // --- Objetos tocables del bar ---
+  // Cada objeto tiene su zona en la escena, una etiqueta (computador) y, si se quiere,
+  // una pista propia (celular). Sin pista propia se muestra la general.
+  // Para sumar un objeto nuevo (menú, barra, ticket…), agrega una entrada aquí.
+  const PISTA_GENERAL = 'interactúa';
+  const objetos = [
+    {
+      el: lamp,
+      etiqueta: () => lightsOn ? 'apagar' : 'prender',
+      pista: null,            // más adelante, p. ej.: 'toca la lámpara'
+    },
+  ];
+  const usados = new Set();   // objetos que la persona ya tocó: no se vuelven a señalar
+
+  // Computador: etiqueta junto al cursor
+  const tip = document.getElementById('tip');
+  let tipObj = null;
+  objetos.forEach(o => {
+    o.el.addEventListener('pointerenter', e => {
+      if (e.pointerType !== 'mouse') return;
+      tipObj = o;
+      tip.textContent = o.etiqueta();
+      tip.style.transform = `translate(${e.clientX + 16}px, ${e.clientY + 14}px)`;
+      tip.classList.add('on');
+    });
+    o.el.addEventListener('pointerleave', () => {
+      tipObj = null;
+      tip.classList.remove('on');
+    });
+  });
+  addEventListener('pointermove', e => {
+    if (tipObj) tip.style.transform = `translate(${e.clientX + 16}px, ${e.clientY + 14}px)`;
+  });
+
+  // Celular: la pista de abajo cambia cuando un objeto tocable entra en pantalla
+  let pistaActual = noHover ? '← desliza →' : null;
+  function setPista(texto) {
+    if (texto === pistaActual) return;
+    pistaActual = texto;
+    hint.classList.add('gone');
+    setTimeout(() => {
+      if (pistaActual !== texto || !texto) return;
+      hint.textContent = texto;
+      hint.classList.toggle('toca', texto !== '← desliza →');
+      hint.classList.remove('gone');
+    }, 450);
+  }
+  const enPantalla = el => {
+    const r = el.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    return cx > innerWidth * 0.12 && cx < innerWidth * 0.88;
+  };
+  if (noHover) {
+    setInterval(() => {
+      const visibles = objetos.filter(o => !usados.has(o.el) && enPantalla(o.el));
+      if (visibles.length) {
+        setPista('↑ ' + (visibles.length === 1 && visibles[0].pista ? visibles[0].pista : PISTA_GENERAL));
+      } else if (pistaActual && pistaActual !== '← desliza →') {
+        setPista(null);
+      }
+    }, 300);
+  }
 
   // --- Humo del logo ---
   // Al cargar, el logo "rumor" se condensa desde el humo; si acercas el cursor, se vuelve a deshacer.
