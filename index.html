@@ -227,9 +227,9 @@
   /* En el espacio vacío a la izquierda del señor (posición en % de la escena) */
   .logo {
     position: absolute;
-    left: 15.5%;
-    top: 70%;
-    width: 13%;
+    left: 17%;
+    top: 78%;
+    width: 17%;
     transform: translate(-50%, -50%);
     z-index: 2;
   }
@@ -320,6 +320,8 @@
 
   /* En pantallas táctiles la escena se desliza con el dedo */
   @media (hover: none) {
+    /* En celular el logo va más grande, más a la izquierda y más abajo */
+    .logo { left: 11%; top: 81%; width: 19%; }
     body { cursor: auto; touch-action: none; }
     .scene { cursor: grab; }
     .hint {
@@ -746,6 +748,16 @@ c106 -66 185 -114 228 -138 17 -10 69 -44 114 -74 69 -46 90 -55 127 -55 46 0
   // Al cargar, el logo "rumor" se condensa desde el humo; si acercas el cursor, se vuelve a deshacer.
   const start = performance.now();
   let smoke = reduceMotion ? 0 : 90;
+  let puff = 0;                       // soplo de humo al tocar el logo
+  let sway = 0, swayVel = 0;          // balanceo del logo cuando la escena se mueve
+  let prevCurrent = current;
+
+  // Tocar el logo lo deshace en humo por un momento
+  addEventListener('pointerdown', e => {
+    const r = logo.getBoundingClientRect();
+    if (e.clientX > r.left - 20 && e.clientX < r.right + 20 &&
+        e.clientY > r.top - 30 && e.clientY < r.bottom + 30) puff = 1;
+  });
 
   let prev = start;
 
@@ -774,14 +786,33 @@ c106 -66 185 -114 228 -138 17 -10 69 -44 114 -74 69 -46 90 -55 127 -55 46 0
     scene.style.transform = `translate3d(${-current * maxShift()}px,0,0)`;
     if (noHover) etiquetaMovil();
 
+    // Balanceo: el logo se queda un poco atrás cuando la escena se mueve y vuelve con un rebote,
+    // como un letrero colgado. En celular además flota suavemente.
+    if (!reduceMotion) {
+      const movedPx = (current - prevCurrent) * maxShift();
+      prevCurrent = current;
+      const swayTarget = Math.max(-14, Math.min(14, -movedPx * 1.1));
+      swayVel += (swayTarget - sway) * 0.07;
+      swayVel *= 0.86;                                    // menos freno = más rebote
+      sway += swayVel;
+      // En celular además flota y se mece solo, despacio
+      const float = noHover ? Math.sin(t / 1700) * 7 : 0;          // % del alto del logo
+      const rock  = noHover ? Math.sin(t / 2300) * 1.8 : 0;        // grados
+      logo.style.transform =
+        `translate(calc(-50% + ${(-sway * 2.4).toFixed(2)}px), calc(-50% + ${float.toFixed(2)}%)) rotate(${(sway * 1.1 + rock).toFixed(2)}deg)`;
+    }
+
     // Humo
     if (!reduceMotion) {
       const r = logo.getBoundingClientRect();
       const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
       const dist = Math.hypot(pointer.x - cx, pointer.y - cy) / (r.width * 0.75);
       const near = Math.max(0, 1 - dist);           // 0 lejos, 1 encima del logo
-      const goal = t < 2600 ? 0 : near * 26;
-      smoke += (goal - smoke) * (t < 2600 ? 0.025 : 0.08);
+      // En celular el logo "respira" un humo leve todo el tiempo; tocarlo lo deshace del todo
+      const breathe = noHover ? 5 + 4 * Math.sin(t / 1400) : 0;
+      puff *= Math.pow(0.97, dt / 16.7);
+      const goal = t < 2600 ? 0 : Math.max(near * 26, breathe, puff * 48);
+      smoke += (goal - smoke) * (t < 2600 ? 0.025 : puff > 0.3 ? 0.18 : 0.08);
 
       if (smoke > 0.15) {
         const fx = 0.012 + 0.004 * Math.sin(t / 900);
