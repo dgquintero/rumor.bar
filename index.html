@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>rumor · bar restaurante</title>
+<meta name="description" content="rumor — bar restaurante. Muy pronto.">
+<meta name="theme-color" content="#a7bfd9">
+<link rel="icon" href="img/logo-recto.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --wall: #a7bfd9;   /* el azul de las ilustraciones */
+    --ink: #141414;
+    --speaker: #ff6a2b;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body { height: 100%; }
+
+  body {
+    background: var(--wall);
+    color: var(--ink);
+    font-family: 'IBM Plex Mono', ui-monospace, monospace;
+    overflow: hidden;
+    cursor: crosshair;
+  }
+
+  /* ---------- La escena: una sola panorámica más ancha que la pantalla ---------- */
+  .scene {
+    position: fixed;
+    left: 0;
+    bottom: 0;
+    height: 100vh;
+    height: max(100svh, calc(100vw * 1595 / 3200));
+    aspect-ratio: 3200 / 1595;
+    will-change: transform;
+  }
+
+  .scene > img:first-child {
+    display: block;
+    width: 100%;
+    height: 100%;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+
+  /* Ondas de sonido saliendo de cada parlante */
+  .speaker {
+    position: absolute;
+    width: 3.2%;
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+  .speaker::before,
+  .speaker::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--speaker);
+    border-radius: 50%;
+    opacity: 0;
+    animation: wave 2.4s cubic-bezier(.2, .6, .3, 1) infinite;
+  }
+  .speaker::after { animation-delay: 1.2s; }
+  .speaker:nth-of-type(2)::before { animation-delay: .4s; }
+  .speaker:nth-of-type(2)::after  { animation-delay: 1.6s; }
+  .speaker:nth-of-type(3)::before { animation-delay: .8s; }
+  .speaker:nth-of-type(3)::after  { animation-delay: 2s; }
+
+  /* Halo cálido de la lámpara del centro */
+  .glow {
+    position: absolute;
+    left: 50%;
+    top: 47%;
+    width: 22%;
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(circle, rgba(255, 236, 190, .55) 0%, rgba(255, 236, 190, 0) 60%);
+    mix-blend-mode: soft-light;
+    pointer-events: none;
+    animation: lamp 7s steps(1) infinite;
+  }
+
+  /* ---------- La luz de la lámpara ---------- */
+  /* Al apagar: se muestra encima una copia de esa zona de la ilustración sin el haz
+     y con la bombilla apagada (img/lampara-apagada.jpg), y todo el bar baja a un azul nocturno. */
+  .beam-off,
+  .night {
+    position: absolute;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity .25s ease-out;
+  }
+  .scene .beam-off {
+    left: 41.5625%;
+    top: 43.2602%;
+    width: 16.875%;
+    height: 56.7398%;
+  }
+  .night {
+    inset: 0;
+    mix-blend-mode: multiply;
+    background: rgb(132, 146, 184);
+    transition-duration: .7s;
+  }
+
+  .lights-off .beam-off,
+  .lights-off .night { opacity: 1; }
+  .lights-off .glow { opacity: 0; animation: none; }
+
+  /* Durante el parpadeo de encendido, sin transiciones: cortes secos como una bombilla vieja */
+  .flickering .beam-off,
+  .flickering .night { transition: none; }
+
+  /* ---------- Velas: se prenden con un destello cuando se apaga la luz ---------- */
+  .candles {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  /* Resplandor cálido sobre la mesa */
+  .candles::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 67%;
+    width: 26%;
+    aspect-ratio: 1.6;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(closest-side, rgba(255, 160, 80, .14), rgba(255, 160, 80, 0));
+    mix-blend-mode: screen;
+    opacity: 0;
+    transition: opacity .3s;
+  }
+  .candle {
+    position: absolute;
+    width: .5%;
+    aspect-ratio: 20 / 46;
+    transform: translate(-50%, -96%) scale(0);
+    transform-origin: 50% 100%;
+  }
+  /* Destello al encenderse */
+  .candle::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 55%;
+    width: 520%;
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(255, 226, 170, .5), rgba(255, 190, 120, .12) 45%, rgba(255, 190, 120, 0));
+    mix-blend-mode: screen;
+    opacity: 0;
+  }
+  .flame {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    transform-origin: 50% 100%;
+  }
+
+  .lights-off .candles::before { opacity: 1; transition-delay: .3s; }
+  .lights-off .candle { animation: ignite .65s cubic-bezier(.2, 1.6, .4, 1) var(--d) both; }
+  .lights-off .candle::before { animation: flash 1.1s ease-out var(--d) both; }
+  .lights-off .flame { animation: flicker var(--f, 1.4s) ease-in-out calc(var(--d) + .65s) infinite; }
+  .flickering .candles { display: none; }   /* al volver la luz, las velas se apagan */
+
+  @keyframes ignite {
+    0%   { transform: translate(-50%, -96%) scale(0); }
+    100% { transform: translate(-50%, -96%) scale(1); }
+  }
+  @keyframes flash {
+    0%   { opacity: 0;   transform: translate(-50%, -50%) scale(.3); }
+    25%  { opacity: .8;  transform: translate(-50%, -50%) scale(1); }
+    100% { opacity: .18; transform: translate(-50%, -50%) scale(.6); }
+  }
+  @keyframes flicker {
+    0%, 100% { transform: scale(1, 1) skewX(0deg); }
+    20% { transform: scale(.96, 1.05) skewX(1.5deg); }
+    45% { transform: scale(1.02, .95) skewX(-2deg); }
+    70% { transform: scale(.98, 1.03) skewX(1deg); }
+  }
+
+  /* Zona que se toca: la pantalla de la lámpara (y un poco de aire alrededor) */
+  .lamp-switch {
+    position: absolute;
+    left: 44.6%;
+    top: 34%;
+    width: 10.8%;
+    height: 16.5%;
+    min-width: 64px;
+    min-height: 64px;
+    background: none;
+    border: 0;
+    border-radius: 40%;
+    cursor: pointer;
+    z-index: 2;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .lamp-switch:focus-visible { outline: 1px dashed var(--ink); outline-offset: 4px; }
+
+  /* De noche, los textos pasan a claro */
+  .label { transition: color .7s; }
+  body.lights-off .label { color: #eef2fa; }
+  body.lights-off .label.br { background-color: rgba(64, 76, 118, .8); }
+  @media (min-width: 601px) { body.lights-off .label.br { background-color: transparent; } }
+
+  /* Grano de papel encima de todo, para que se sienta ilustración y no pantalla */
+  .grain {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: .14;
+    mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  /* ---------- Logo: se condensa como humo y se deshace al acercarse ---------- */
+  /* En el espacio vacío a la izquierda del señor (posición en % de la escena) */
+  .logo {
+    position: absolute;
+    left: 15.5%;
+    top: 70%;
+    width: 13%;
+    transform: translate(-50%, -50%);
+    z-index: 2;
+  }
+  .logo svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .logo h1 {
+    position: absolute;
+    width: 1px; height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  /* ---------- Rótulos tipo cartela de galería ---------- */
+  .label {
+    position: fixed;
+    z-index: 3;
+    font-size: clamp(.68rem, 1.1vw, .8rem);
+    letter-spacing: .14em;
+    text-transform: lowercase;
+    line-height: 1.6;
+  }
+  .label a { color: inherit; text-decoration: none; border-bottom: 1px solid currentColor; }
+  .label a:hover { border-bottom-style: dashed; }
+  .tl { top: 1.6rem; left: 1.8rem; }
+  .tr { top: 1.6rem; right: 1.8rem; text-align: right; }
+  .bl { bottom: 1.6rem; left: 1.8rem; }
+  .br { bottom: 1.6rem; right: 1.8rem; text-align: right; }
+
+  .label .dot {
+    display: inline-block;
+    width: .5em; height: .5em;
+    margin-right: .5em;
+    border-radius: 50%;
+    background: var(--speaker);
+    animation: beat 1.2s ease-in-out infinite;
+  }
+
+  .hint {
+    position: fixed;
+    z-index: 3;
+    left: 50%;
+    top: 1.6rem;
+    transform: translateX(-50%);
+    font-size: .7rem;
+    letter-spacing: .3em;
+    opacity: .6;
+    transition: opacity 1.2s;
+  }
+  .hint.gone { opacity: 0; }
+
+  /* ---------- Animaciones ---------- */
+  @keyframes wave {
+    0%   { transform: scale(1);   opacity: .9; }
+    100% { transform: scale(5.5); opacity: 0; }
+  }
+  @keyframes lamp {
+    0%, 100% { opacity: 1; }
+    61% { opacity: .35; }
+    62% { opacity: 1; }
+    64% { opacity: .5; }
+    65% { opacity: 1; }
+  }
+  @keyframes beat {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(.55); }
+  }
+
+  /* En pantallas táctiles la escena se desliza con el dedo */
+  @media (hover: none) {
+    body { cursor: auto; touch-action: none; }
+    .scene { cursor: grab; }
+    .hint {
+      top: auto;
+      bottom: calc(1rem + env(safe-area-inset-bottom));
+    }
+  }
+
+  @media (max-width: 600px) {
+    .tl, .tr { top: calc(1rem + env(safe-area-inset-top)); }
+    .tl, .bl { left: 1rem; }
+    .tr { right: 1rem; }
+    .bl { bottom: calc(1rem + env(safe-area-inset-bottom)); }
+
+    /* Crédito vertical en el borde derecho, como la ficha al lado de un cuadro */
+    .br {
+      right: .55rem;
+      bottom: calc(1rem + env(safe-area-inset-bottom));
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      text-align: left;
+      font-size: .62rem;
+      padding: .5em .25em;
+      background-color: rgba(167, 191, 217, .85);   /* para que se lea encima de los personajes */
+      transition: color .7s, background-color .7s;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .speaker::before, .speaker::after, .glow, .label .dot { animation: none; }
+    .lights-off .candle { animation: none; transform: translate(-50%, -96%) scale(1); }
+    .lights-off .candle::before, .lights-off .flame { animation: none; }
+  }
+</style>
+</head>
+<body>
+
+  <!-- Las dos ilustraciones unidas en una sola panorámica -->
+  <div class="scene" id="scene">
+    <img
+      src="img/rumor-panorama.jpg"
+      srcset="img/rumor-panorama-1600.jpg 1600w, img/rumor-panorama.jpg 3200w"
+      sizes="(min-aspect-ratio: 3200/1595) 100vw, 201vh"
+      width="3200" height="1595"
+      alt="Ilustración de un bar: un señor descansa bajo la lámpara, una pareja baila y otro hombre sube los pies a la mesa, bajo parlantes colgantes.">
+    <span class="glow"></span>
+    <img class="beam-off" src="img/lampara-apagada.jpg" alt="" aria-hidden="true">
+    <span class="night"></span>
+    <!-- Llama pintada: mancha ocre, núcleo claro y trazos sueltos; el filtro le da borde de pincel -->
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <defs>
+        <filter id="brush" x="-30%" y="-30%" width="160%" height="160%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.35" numOctaves="2" seed="4" result="n"/>
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="2.4" xChannelSelector="R" yChannelSelector="G"/>
+        </filter>
+        <symbol id="flameShape" viewBox="0 0 20 46">
+          <g filter="url(#brush)">
+            <path d="M10 3 C13 13 17.5 22 16.5 32 C15.8 39.5 13 43.5 10 43.5 C7 43.5 4.2 39.5 3.5 32 C2.6 22 7 13 10 3Z" fill="#ec9a4c" opacity=".92"/>
+            <path d="M10 19 C11.8 25 13.6 30 13.2 35 C12.8 39.6 11.4 41.6 10 41.6 C8.6 41.6 7.2 39.6 6.8 35 C6.4 30 8.2 25 10 19Z" fill="#f8dc9a"/>
+            <path d="M7.6 41 C6.6 33 8.6 22 10 7 M12.6 40 C13.6 32 11.6 24 10.6 13 M9.6 42 C9 36 10.4 30 10.2 24" fill="none" stroke="#d9773a" stroke-width=".7" stroke-linecap="round" opacity=".75"/>
+          </g>
+        </symbol>
+      </defs>
+    </svg>
+
+    <!-- Velas: la posición es la punta de cada vela rosada de la ilustración -->
+    <div class="candles" aria-hidden="true">
+      <span class="candle" style="left:41.06%; top:67.1%;  --d:.25s; --f:1.3s"><svg class="flame" viewBox="0 0 20 46"><use href="#flameShape"/></svg></span>
+      <span class="candle" style="left:49.06%; top:64.1%;  --d:.45s; --f:1.6s"><svg class="flame" viewBox="0 0 20 46"><use href="#flameShape"/></svg></span>
+      <span class="candle" style="left:50.75%; top:64.8%;  --d:.6s;  --f:1.2s"><svg class="flame" viewBox="0 0 20 46"><use href="#flameShape"/></svg></span>
+      <span class="candle" style="left:58.66%; top:68.6%;  --d:.8s;  --f:1.5s"><svg class="flame" viewBox="0 0 20 46"><use href="#flameShape"/></svg></span>
+    </div>
+    <button class="lamp-switch" id="lamp" type="button" aria-pressed="true" aria-label="Apagar la luz"></button>
+    <span class="speaker" style="left:16.22%; top:37.3%"></span>
+    <span class="speaker" style="left:65.19%; top:38.93%"></span>
+    <span class="speaker" style="left:86%;    top:38.24%"></span>
+
+    <!-- El logo vive dentro de la escena: se mueve con el bar -->
+    <div class="logo" id="logo">
+      <h1>rumor</h1>
+      <svg viewBox="-14.914 100.196 342.822 100.088" role="img" aria-label="rumor">
+        <defs>
+          <filter id="smoke" x="-30%" y="-30%" width="160%" height="160%">
+            <feTurbulence id="smokeNoise" type="fractalNoise" baseFrequency="0.012 0.035" numOctaves="2" seed="7" result="noise"/>
+            <feDisplacementMap id="smokeMap" in="SourceGraphic" in2="noise" scale="0" xChannelSelector="R" yChannelSelector="G"/>
+          </filter>
+        </defs>
+        <g id="logoInk">
+<g transform="rotate(42 141.7323 139.4622)"><g transform="translate(0.000000,278.924396) scale(0.009870,-0.009870)"
+fill="#fffaf3" stroke="none">
+<path d="M27146 27444 c-3 -9 -6 -27 -6 -40 0 -18 -5 -24 -21 -24 -12 0 -34
+-10 -49 -22 -16 -13 -40 -31 -54 -41 -14 -10 -26 -26 -26 -36 0 -17 -13 -39
+-92 -154 -15 -21 -39 -70 -54 -110 -18 -46 -43 -88 -70 -117 -45 -48 -94 -140
+-94 -176 0 -12 -11 -37 -24 -56 -48 -71 -77 -126 -92 -177 -8 -29 -35 -92 -59
+-140 -66 -131 -112 -234 -160 -356 -24 -60 -60 -146 -80 -190 -20 -44 -63
+-163 -96 -265 -33 -102 -68 -207 -79 -235 -34 -92 -87 -268 -123 -410 -19 -77
+-44 -171 -56 -210 -59 -200 -119 -560 -181 -1080 -16 -132 -20 -231 -20 -445
+l0 -275 30 -44 c32 -48 43 -79 59 -182 28 -173 13 -176 -117 -25 -24 28 -37
+36 -50 31 -69 -30 -92 -14 -260 183 -58 68 -137 151 -176 184 -78 67 -87 80
+-111 150 -29 85 -51 85 -165 -1 -262 -197 -487 -469 -555 -670 -18 -52 -40
+-100 -49 -107 -11 -8 -13 -14 -6 -19 5 -3 19 -24 30 -46 13 -25 32 -44 53 -53
+45 -19 65 -40 77 -87 13 -48 62 -102 715 -790 148 -156 361 -381 474 -499 305
+-322 540 -556 585 -582 22 -13 60 -45 85 -72 78 -83 194 -123 383 -133 83 -5
+92 -3 176 31 48 20 100 36 115 36 44 0 188 93 254 163 59 64 145 201 157 249
+12 53 -96 620 -126 652 -5 6 -14 2 -22 -10 -23 -31 -38 21 -47 161 -14 208
+-25 299 -42 332 -10 18 -17 46 -17 62 0 17 -18 82 -40 146 -69 202 -80 254
+-90 417 -9 146 -29 266 -85 518 -23 100 -25 129 -20 220 9 156 10 322 1 345
+-5 16 0 29 23 53 28 29 31 38 31 99 0 38 -7 89 -14 115 -15 49 -10 226 14 448
+5 52 10 125 10 161 0 51 5 72 20 91 10 14 24 47 30 74 16 74 81 307 91 326 5
+9 31 87 59 174 90 283 234 594 279 604 25 6 27 9 55 74 16 37 16 39 -4 60 -21
+23 -26 51 -11 60 4 3 11 30 14 61 4 37 17 77 40 118 19 34 46 82 60 107 84
+155 111 197 136 217 22 17 29 33 34 73 6 52 12 64 86 189 24 41 46 91 48 111
+l5 37 -381 382 c-209 209 -385 381 -390 381 -5 0 -12 -7 -15 -16z M22415
+21804 c-11 -1 -76 -8 -145 -14 -258 -23 -562 -125 -810 -270 -25 -15 -88 -51
+-140 -80 -242 -138 -625 -447 -751 -607 -31 -39 -76 -81 -121 -111 -66 -43
+-73 -51 -80 -89 -9 -57 -29 -95 -87 -173 -26 -36 -65 -96 -85 -134 -62 -114
+-98 -169 -131 -206 -18 -19 -85 -118 -149 -220 -64 -102 -157 -248 -207 -325
+-50 -77 -104 -162 -119 -190 -31 -55 -120 -294 -120 -322 0 -10 -26 -70 -59
+-133 -93 -182 -88 -210 44 -259 199 -75 438 -95 690 -58 66 10 169 24 228 32
+129 16 137 21 137 88 0 44 4 53 35 83 20 18 53 65 75 103 102 180 265 413 435
+619 173 212 460 517 499 534 17 7 54 33 81 59 91 86 256 216 322 255 35 20 73
+49 83 63 36 48 41 51 75 51 21 0 44 9 64 25 41 35 165 58 210 39 68 -29 135
+-171 155 -330 9 -79 19 -121 31 -134 20 -22 14 -61 -20 -130 -15 -30 -24 -73
+-29 -128 -4 -45 -17 -117 -31 -160 -13 -42 -33 -147 -45 -232 -16 -117 -28
+-171 -51 -221 -16 -36 -29 -75 -29 -86 0 -11 -13 -37 -29 -57 -17 -21 -35 -54
+-42 -74 -6 -20 -27 -64 -45 -98 -20 -35 -34 -75 -34 -94 0 -27 -9 -42 -49 -79
+-54 -51 -102 -137 -125 -227 -25 -98 -107 -262 -264 -534 -31 -52 -69 -120
+-85 -150 -16 -30 -48 -73 -72 -95 -23 -22 -88 -94 -142 -160 -229 -276 -530
+-552 -761 -699 -151 -95 -170 -103 -210 -82 -38 20 -92 -9 -92 -49 0 -15 -8
+-29 -22 -36 -13 -7 -40 -27 -61 -45 -60 -55 -144 -40 -223 40 -18 17 -45 41
+-61 53 -17 12 -44 51 -61 87 -43 89 -58 98 -152 84 -104 -15 -609 -12 -810 5
+-205 18 -220 11 -158 -75 10 -14 10 -24 -3 -50 -11 -21 -17 -62 -18 -111 -1
+-74 1 -83 44 -165 24 -48 54 -116 66 -152 43 -133 95 -215 217 -345 46 -49
+107 -121 136 -159 78 -107 291 -256 364 -256 16 0 54 -13 84 -28 61 -32 102
+-44 278 -78 118 -22 129 -23 210 -10 47 8 119 17 160 21 438 39 953 319 1445
+785 139 132 386 391 453 475 31 39 81 96 110 129 144 159 502 667 657 934 149
+255 281 511 335 646 17 44 45 107 62 140 16 34 57 141 89 240 33 98 73 205 89
+237 57 113 77 193 84 344 4 77 16 221 27 319 40 377 16 740 -68 1001 -23 73
+-135 300 -185 375 -176 265 -374 439 -636 556 -148 66 -363 113 -457 98z
+M17047 15485 c-453 -101 -850 -439 -1017 -866 -107 -273 -121 -345 -127 -644
+-9 -417 43 -751 156 -999 36 -77 13 -102 -65 -74 -25 9 -51 9 -105 1 -55 -9
+-99 -8 -198 3 -597 67 -1129 70 -1492 9 -131 -22 -182 -34 -349 -81 -25 -6
+-71 -24 -103 -38 -31 -14 -92 -39 -135 -56 -104 -40 -220 -113 -319 -202 -117
+-104 -297 -309 -345 -392 -22 -39 -56 -92 -74 -118 -83 -118 -201 -397 -255
+-608 -98 -379 -26 -944 159 -1234 17 -27 45 -93 62 -147 28 -91 49 -129 70
+-129 17 0 141 -124 175 -174 19 -28 89 -105 156 -171 67 -66 135 -140 152
+-165 17 -25 91 -108 165 -185 74 -77 187 -201 250 -275 121 -141 353 -379 434
+-442 34 -28 50 -50 62 -85 29 -86 53 -116 86 -109 70 13 294 180 458 340 161
+156 220 261 229 406 6 94 13 110 39 89 32 -26 21 0 -20 47 -23 27 -48 59 -55
+71 -6 13 -36 34 -66 49 -59 27 -96 68 -114 125 -7 22 -55 81 -127 160 -360
+385 -721 837 -761 954 -6 17 -38 79 -72 140 -48 86 -61 119 -61 152 0 23 -7
+72 -16 110 -16 69 -15 113 5 271 7 55 14 77 29 87 11 8 25 34 31 59 7 31 28
+63 64 103 29 32 60 70 70 85 9 14 27 30 39 33 13 4 30 13 38 20 8 7 49 24 90
+38 219 74 461 96 837 77 215 -11 246 -11 261 3 34 29 58 28 178 -12 91 -30
+158 -44 289 -61 154 -19 235 -37 350 -76 68 -23 184 -51 345 -83 85 -17 175
+-35 200 -40 141 -32 256 -32 375 -2 22 5 70 14 107 19 41 6 78 18 94 31 19 15
+41 21 80 21 96 0 275 158 257 228 -4 19 4 33 38 68 l44 45 3 105 c3 72 -1 127
+-12 172 -8 37 -20 95 -26 130 -11 63 -116 298 -257 572 -49 97 -160 350 -199
+455 -6 17 -28 75 -49 130 -27 72 -40 125 -46 190 -4 50 -13 133 -19 185 -31
+281 71 513 241 544 30 5 42 2 74 -24 47 -37 96 -40 117 -8 14 20 18 21 55 10
+22 -7 66 -12 98 -12 51 0 76 -9 224 -78 91 -43 224 -101 294 -128 105 -39 131
+-54 143 -76 16 -31 29 -34 181 -43 56 -3 128 -10 160 -16 106 -17 336 -23 404
+-10 132 26 137 38 146 311 8 262 -22 396 -148 656 -69 146 -97 167 -204 158
+-56 -5 -64 -3 -112 28 -34 23 -83 42 -145 57 -63 15 -126 40 -196 76 -66 36
+-123 58 -160 64 -32 5 -87 21 -123 35 -118 49 -313 110 -449 141 -132 30 -458
+31 -593 0z M10145 10979 c-22 -12 -71 -40 -110 -62 -38 -22 -122 -70 -185
+-106 -63 -37 -140 -82 -170 -102 -30 -19 -93 -56 -140 -82 -104 -57 -219 -136
+-234 -160 -9 -15 -7 -22 11 -34 18 -12 20 -18 11 -38 -8 -18 -7 -28 6 -46 9
+-13 16 -30 16 -39 0 -8 24 -37 53 -65 28 -27 59 -64 68 -82 10 -17 46 -54 82
+-82 38 -30 70 -64 77 -83 16 -41 81 -128 140 -188 25 -25 56 -64 69 -86 12
+-23 36 -48 51 -58 42 -24 303 -400 460 -661 123 -205 320 -613 320 -662 0 -5
+9 -41 21 -79 72 -242 93 -358 94 -514 0 -173 -16 -252 -94 -450 -38 -98 -45
+-109 -106 -164 -44 -39 -76 -79 -96 -119 -45 -88 -118 -160 -259 -252 -191
+-126 -337 -187 -521 -220 -110 -20 -384 -11 -513 16 -169 36 -389 155 -596
+322 -47 37 -108 82 -137 98 -39 22 -59 43 -79 80 -19 34 -35 51 -53 55 -63 14
+-94 28 -139 63 -26 20 -71 53 -100 73 -110 74 -285 281 -408 483 -43 71 -104
+163 -135 206 -72 96 -79 110 -79 151 0 84 -23 100 -103 70 -111 -42 -388 -188
+-508 -267 -155 -103 -214 -166 -279 -296 l-49 -98 18 -48 c11 -32 28 -55 51
+-71 47 -31 70 -70 70 -117 0 -34 15 -61 103 -187 196 -282 262 -372 307 -422
+25 -28 71 -82 102 -121 137 -170 391 -421 543 -536 28 -21 61 -52 73 -69 28
+-37 139 -119 242 -180 41 -24 118 -69 170 -100 158 -95 248 -133 294 -126 37
+6 43 4 82 -35 39 -38 50 -43 108 -50 58 -7 187 -41 271 -70 57 -21 130 -29
+192 -23 54 5 67 3 100 -17 38 -24 40 -24 318 -23 l280 1 160 38 c195 45 370
+102 479 154 44 21 115 55 156 74 141 67 302 181 299 211 -3 30 9 40 111 91 61
+30 123 63 138 74 43 32 296 282 329 326 42 56 141 240 164 304 10 30 30 71 43
+90 30 45 52 94 66 147 5 22 25 58 45 81 21 25 38 59 45 89 6 27 22 85 36 129
+20 63 25 92 20 137 -7 68 5 105 42 135 25 20 27 27 31 118 2 61 -3 128 -13
+179 -8 44 -25 137 -37 206 -47 269 -118 528 -179 650 -16 32 -28 72 -28 95 0
+22 -8 63 -17 90 -28 79 -126 328 -141 355 -7 14 -40 81 -72 150 -64 134 -137
+271 -237 440 -165 281 -189 329 -176 358 11 24 10 29 -12 47 -13 11 -30 30
+-36 43 -10 19 -17 22 -45 16 -30 -5 -35 -2 -55 30 -12 19 -41 45 -64 58 -31
+17 -59 48 -107 119 -36 53 -95 134 -131 180 -77 98 -89 119 -89 153 0 26 -20
+44 -125 109 -25 16 -65 52 -88 80 -116 141 -146 157 -222 116z M4166 8711
+c-11 -12 -15 -27 -12 -39 4 -12 -2 -29 -15 -46 -20 -25 -26 -27 -63 -22 -38 7
+-42 5 -82 -39 -31 -34 -49 -45 -71 -45 -34 0 -57 -23 -156 -151 -36 -47 -99
+-116 -140 -152 -61 -55 -96 -100 -198 -259 -68 -106 -150 -218 -181 -251 -32
+-32 -72 -84 -90 -115 -18 -32 -56 -95 -85 -141 -29 -47 -53 -95 -53 -106 0
+-12 -49 -121 -110 -242 -97 -194 -111 -230 -121 -298 -6 -43 -23 -114 -39
+-159 -15 -44 -40 -126 -55 -181 -36 -131 -42 -145 -61 -145 -16 0 -118 52
+-394 201 -229 124 -512 252 -670 304 -109 36 -162 59 -215 95 -179 122 -227
+133 -288 68 -245 -263 -342 -725 -204 -967 11 -20 23 -49 26 -66 5 -23 18 -36
+58 -56 28 -14 63 -36 78 -47 19 -15 42 -22 72 -22 70 0 180 -44 222 -88 35
+-38 154 -104 280 -157 87 -36 752 -381 832 -431 19 -12 71 -40 115 -62 115
+-59 112 -54 143 -182 252 -1020 993 -2016 2121 -2851 223 -165 597 -408 785
+-509 44 -24 91 -51 105 -61 27 -18 484 -249 494 -249 3 0 79 -32 168 -72 142
+-62 398 -157 593 -219 145 -47 396 -99 545 -114 36 -3 104 -15 152 -26 66 -14
+125 -19 235 -19 169 1 223 9 264 39 15 12 63 32 106 46 91 29 103 36 216 132
+192 163 258 285 272 499 20 296 -99 613 -374 999 -114 161 -527 588 -740 766
+-35 30 -89 77 -120 104 -75 67 -496 408 -616 500 -29 22 -73 56 -97 76 -23 20
+-97 69 -163 109 -102 61 -284 179 -549 356 -68 45 -255 166 -419 271 -110 71
+-231 149 -383 248 -174 113 -662 410 -814 495 -52 29 -102 59 -110 66 -9 7
+-46 25 -83 39 -83 31 -127 58 -197 122 -81 73 -99 83 -150 83 -95 0 -142 68
+-105 150 21 46 13 60 -31 60 -31 0 -36 23 -17 72 10 28 17 79 18 148 1 99 4
+112 49 229 93 243 256 547 313 582 43 27 57 49 87 137 28 81 122 220 236 347
+103 114 144 178 137 212 -4 27 -68 190 -147 378 -21 50 -57 144 -80 210 -22
+66 -54 156 -71 200 -16 44 -44 122 -62 173 -34 99 -53 115 -91 73z m394 -4784
+c106 -66 185 -114 228 -138 17 -10 69 -44 114 -74 69 -46 90 -55 127 -55 46 0
+44 1 147 -110 15 -17 57 -41 98 -56 86 -33 100 -41 199 -121 43 -35 81 -63 86
+-63 4 0 35 -22 68 -49 77 -61 155 -106 212 -121 46 -12 101 -58 101 -84 0 -14
+35 -42 288 -234 52 -40 132 -103 176 -140 45 -38 104 -85 131 -105 87 -66 126
+-134 89 -155 -23 -13 -47 -5 -139 44 -44 23 -105 50 -135 59 -98 30 -111 38
+-138 78 -41 62 -188 152 -366 223 -103 41 -508 296 -631 397 -22 18 -56 44
+-75 57 -30 21 -136 104 -387 303 -35 28 -64 60 -68 74 -3 14 -49 76 -102 137
+-171 198 -176 228 -23 133z"/>
+</g></g>
+        </g>
+      </svg>
+    </div>
+  </div>
+
+  <div class="grain"></div>
+
+
+  <p class="hint" id="hint">← mueve →</p>
+
+  <p class="label tl">bar · restaurante</p>
+  <p class="label tr"><span class="dot"></span>muy pronto</p>
+  <p class="label bl"><a href="https://www.instagram.com/bar.rumor/" target="_blank" rel="noopener" aria-label="Instagram de rumor">@bar.rumor</a></p>
+  <p class="label br">ilustraciones — paulina arango mora</p>
+
+<script>
+  const scene = document.getElementById('scene');
+  const logo = document.getElementById('logo');
+  const ink = document.getElementById('logoInk');
+  const noise = document.getElementById('smokeNoise');
+  const map = document.getElementById('smokeMap');
+  const hint = document.getElementById('hint');
+
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const noHover = matchMedia('(hover: none)').matches;
+
+  // --- Paneo de la panorámica ---
+  // Escritorio: la escena sigue al cursor.
+  // Celular: se desliza con el dedo (con inercia al soltar); si nadie la toca, se pasea sola.
+  const AUTO_MS = 14000;      // ms para cruzar la escena de un extremo al otro en modo automático
+  const IDLE_MS = 2500;       // tras soltar, cuánto esperar antes de volver al modo automático
+  const FRICTION = 0.94;      // inercia: más cerca de 1 = desliza más lejos
+
+  let target = 0.25, current = noHover ? 0 : 0.25;
+  let pointer = { x: -9999, y: -9999 };
+
+  let dragging = false, lastX = 0, lastT = 0;
+  let velocity = 0;           // progreso por ms (inercia al soltar)
+  let lastTouch = performance.now() + 1500;   // al entrar, deja ver el logo unos segundos antes de pasear
+  let autoDir = 1;
+
+  if (noHover) hint.textContent = '← desliza →';
+
+  const maxShift = () => Math.max(1, scene.offsetWidth - innerWidth);
+
+  addEventListener('pointermove', e => {
+    pointer = { x: e.clientX, y: e.clientY };
+    if (!noHover) {
+      target = e.clientX / innerWidth;
+      hint.classList.add('gone');
+      return;
+    }
+    if (!dragging) return;
+    const dt = Math.max(1, e.timeStamp - lastT);
+    const dp = -(e.clientX - lastX) / maxShift();
+    current = Math.min(1, Math.max(0, current + dp));
+    velocity = velocity * 0.6 + (dp / dt) * 0.4;   // suavizada para que la inercia no salte
+    lastX = e.clientX;
+    lastT = e.timeStamp;
+  });
+
+  if (noHover) {
+    addEventListener('pointerdown', e => {
+      dragging = true;
+      velocity = 0;
+      lastX = e.clientX;
+      lastT = e.timeStamp;
+      pointer = { x: e.clientX, y: e.clientY };
+      hint.classList.add('gone');
+    });
+    const release = () => {
+      if (!dragging) return;
+      dragging = false;
+      lastTouch = performance.now();
+      if (velocity) autoDir = Math.sign(velocity);  // el paseo sigue hacia donde lo lanzaste
+      pointer = { x: -9999, y: -9999 };
+    };
+    addEventListener('pointerup', release);
+    addEventListener('pointercancel', release);
+  }
+
+  // --- La lámpara: tocarla prende y apaga la luz ---
+  const lamp = document.getElementById('lamp');
+  let lightsOn = true, flickerTimer = null, downAt = null;
+
+  // En celular, si el dedo se movió (estaba deslizando la escena), no cuenta como toque
+  addEventListener('pointerdown', e => { downAt = { x: e.clientX, y: e.clientY }; }, true);
+
+  function setOff(off) {
+    document.body.classList.toggle('lights-off', off);
+  }
+
+  lamp.addEventListener('click', e => {
+    if (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 10) return;
+    clearTimeout(flickerTimer);
+    document.body.classList.remove('flickering');
+    lightsOn = !lightsOn;
+    lamp.setAttribute('aria-pressed', String(lightsOn));
+    lamp.setAttribute('aria-label', lightsOn ? 'Apagar la luz' : 'Prender la luz');
+
+    if (!lightsOn || reduceMotion) { setOff(!lightsOn); return; }
+
+    // Encender: parpadea antes de quedarse prendida (on / off, en ms)
+    const steps = [70, 110, 50, 260, 90, 60];
+    let i = 0;
+    document.body.classList.add('flickering');
+    const tick = () => {
+      if (i >= steps.length) {
+        setOff(false);
+        document.body.classList.remove('flickering');
+        return;
+      }
+      setOff(i % 2 === 1);
+      flickerTimer = setTimeout(tick, steps[i++]);
+    };
+    tick();
+  });
+
+  // --- Humo del logo ---
+  // Al cargar, el logo "rumor" se condensa desde el humo; si acercas el cursor, se vuelve a deshacer.
+  const start = performance.now();
+  let smoke = reduceMotion ? 0 : 90;
+
+  let prev = start;
+
+  function frame(now) {
+    const t = now - start;
+    const dt = Math.min(64, now - prev);
+    prev = now;
+
+    // Paneo
+    if (!noHover) {
+      current += (target - current) * 0.035;
+    } else if (!dragging) {
+      if (Math.abs(velocity) > 0.000004) {
+        // Inercia después de soltar
+        current += velocity * dt;
+        velocity *= Math.pow(FRICTION, dt / 16.7);
+        if (current <= 0 || current >= 1) velocity = 0;
+      } else if (!reduceMotion && now - lastTouch > IDLE_MS) {
+        // Paseo automático, rebotando en los extremos
+        current += autoDir * dt / AUTO_MS;
+        if (current >= 1) autoDir = -1;
+        if (current <= 0) autoDir = 1;
+      }
+      current = Math.min(1, Math.max(0, current));
+    }
+    scene.style.transform = `translate3d(${-current * maxShift()}px,0,0)`;
+
+    // Humo
+    if (!reduceMotion) {
+      const r = logo.getBoundingClientRect();
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const dist = Math.hypot(pointer.x - cx, pointer.y - cy) / (r.width * 0.75);
+      const near = Math.max(0, 1 - dist);           // 0 lejos, 1 encima del logo
+      const goal = t < 2600 ? 0 : near * 26;
+      smoke += (goal - smoke) * (t < 2600 ? 0.025 : 0.08);
+
+      if (smoke > 0.15) {
+        const fx = 0.012 + 0.004 * Math.sin(t / 900);
+        const fy = 0.035 + 0.01 * Math.cos(t / 1300);
+        noise.setAttribute('baseFrequency', `${fx} ${fy}`);
+        map.setAttribute('scale', smoke.toFixed(2));
+        ink.setAttribute('filter', 'url(#smoke)');
+      } else {
+        ink.removeAttribute('filter');
+      }
+      ink.style.opacity = Math.min(1, t / 1400);
+    }
+
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+</script>
+</body>
+</html>
