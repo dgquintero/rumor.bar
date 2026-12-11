@@ -5,14 +5,29 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>rumor · bar restaurante</title>
 <meta name="description" content="rumor — bar restaurante. Muy pronto.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://rumorbar.co/">
+<meta property="og:site_name" content="rumor">
+<meta property="og:title" content="rumor · bar restaurante">
+<meta property="og:description" content="Bar restaurante en Cali. Muy pronto.">
+<meta property="og:image" content="https://rumorbar.co/img/compartir-rumor.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Ilustración del bar rumor: parlantes colgantes, una lámpara sobre una mesa con velas y el logo rumor en blanco.">
+<meta property="og:locale" content="es_CO">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#a7bfd9">
 <link rel="icon" href="img/logo-recto.svg" type="image/svg+xml">
+<link rel="preload" as="image" href="img/rumor-panorama.jpg"
+  imagesrcset="img/rumor-panorama-1600.jpg 1600w, img/rumor-panorama.jpg 3200w"
+  imagesizes="(min-aspect-ratio: 3200/1595) 100vw, 201vh" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
   :root {
     --wall: #a7bfd9;   /* el azul de las ilustraciones */
+    --wall-night: #566d9d;   /* la pared con la luz apagada */
     --ink: #141414;
     --speaker: #ff6a2b;
   }
@@ -23,6 +38,7 @@
 
   body {
     background: var(--wall);
+    transition: background-color .7s;
     color: var(--ink);
     font-family: 'IBM Plex Mono', ui-monospace, monospace;
     overflow: hidden;
@@ -210,6 +226,8 @@
   /* De noche, los textos pasan a claro */
   .label { transition: color .7s; }
   body.lights-off .label { color: #eef2fa; }
+  /* De noche el fondo de la página (y con él las barras de Safari) baja al azul nocturno */
+  body.lights-off { background-color: var(--wall-night); }
   body.lights-off .label.br { background-color: rgba(64, 76, 118, .8); }
   @media (min-width: 601px) { body.lights-off .label.br { background-color: transparent; } }
 
@@ -233,7 +251,15 @@
     transform: translate(-50%, -50%);
     z-index: 2;
   }
-  .logo svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .logo svg {
+    display: block; width: 100%; height: auto; overflow: visible;
+    animation: aparecer 1s cubic-bezier(.2, .7, .2, 1) .15s both;
+  }
+  @keyframes aparecer {
+    from { opacity: 0; filter: blur(14px); transform: scale(1.04); }
+    to   { opacity: 1; filter: blur(0);    transform: scale(1); }
+  }
+  @media (prefers-reduced-motion: reduce) { .logo svg { animation: none; } }
   .logo h1 {
     position: absolute;
     width: 1px; height: 1px;
@@ -365,6 +391,7 @@
   <div class="scene" id="scene">
     <img
       src="img/rumor-panorama.jpg"
+      fetchpriority="high"
       srcset="img/rumor-panorama-1600.jpg 1600w, img/rumor-panorama.jpg 3200w"
       sizes="(min-aspect-ratio: 3200/1595) 100vw, 201vh"
       width="3200" height="1595"
@@ -588,7 +615,7 @@ c106 -66 185 -114 228 -138 17 -10 69 -44 114 -74 69 -46 90 -55 127 -55 46 0
 
   let dragging = false, lastX = 0, lastT = 0;
   let velocity = 0;           // progreso por ms (inercia al soltar)
-  let lastTouch = performance.now() + 1500;   // al entrar, deja ver el logo unos segundos antes de pasear
+  let lastTouch = performance.now() - 500;    // al entrar, empieza a pasear a los ~2 s
   let autoDir = 1;
 
   if (noHover) hint.textContent = '← desliza →';
@@ -638,8 +665,11 @@ c106 -66 185 -114 228 -138 17 -10 69 -44 114 -74 69 -46 90 -55 127 -55 46 0
   // En celular, si el dedo se movió (estaba deslizando la escena), no cuenta como toque
   addEventListener('pointerdown', e => { downAt = { x: e.clientX, y: e.clientY }; }, true);
 
+  const themeColor = document.querySelector('meta[name="theme-color"]');
   function setOff(off) {
     document.body.classList.toggle('lights-off', off);
+    // Barras del navegador (Safari, Chrome en Android) al mismo tono que la pared
+    themeColor.setAttribute('content', off ? '#566d9d' : '#a7bfd9');
   }
 
   lamp.addEventListener('click', e => {
@@ -745,9 +775,11 @@ c106 -66 185 -114 228 -138 17 -10 69 -44 114 -74 69 -46 90 -55 127 -55 46 0
   }
 
   // --- Humo del logo ---
-  // Al cargar, el logo "rumor" se condensa desde el humo; si acercas el cursor, se vuelve a deshacer.
+  // Al cargar, el logo aparece con un desenfoque CSS de 1 s (ver @keyframes aparecer).
+  // El humo (filtro SVG, más pesado) queda solo para cuando acercas el cursor o lo tocas.
   const start = performance.now();
-  let smoke = reduceMotion ? 0 : 90;
+  const ENTRADA_MS = 1200;
+  let smoke = 0;
 
   let prev = start;
 
@@ -782,8 +814,8 @@ c106 -66 185 -114 228 -138 17 -10 69 -44 114 -74 69 -46 90 -55 127 -55 46 0
       const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
       const dist = Math.hypot(pointer.x - cx, pointer.y - cy) / (r.width * 0.75);
       const near = Math.max(0, 1 - dist);           // 0 lejos, 1 encima del logo
-      const goal = t < 2600 ? 0 : near * 26;
-      smoke += (goal - smoke) * (t < 2600 ? 0.025 : 0.08);
+      const goal = t < ENTRADA_MS ? 0 : near * 26;
+      smoke += (goal - smoke) * Math.min(1, 0.08 * dt / 16.7);   // por tiempo, no por cuadro
 
       if (smoke > 0.15) {
         const fx = 0.012 + 0.004 * Math.sin(t / 900);
@@ -794,7 +826,6 @@ c106 -66 185 -114 228 -138 17 -10 69 -44 114 -74 69 -46 90 -55 127 -55 46 0
       } else {
         ink.removeAttribute('filter');
       }
-      ink.style.opacity = Math.min(1, t / 1400);
     }
 
     requestAnimationFrame(frame);
