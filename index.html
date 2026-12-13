@@ -109,6 +109,31 @@
     -webkit-tap-highlight-color: transparent;
   }
   .speaker-switch:focus-visible { outline: 1px dashed var(--ink); outline-offset: 4px; }
+  /* "on" / "off" debajo de cada parlante */
+  .speaker-switch .estado {
+    position: absolute;
+    left: 50%;
+    top: 100%;
+    transform: translateX(-50%);
+    font-family: 'IBM Plex Mono', ui-monospace, monospace;
+    font-size: .62rem;
+    letter-spacing: .18em;
+    color: var(--ink);
+    opacity: .55;
+    transition: color .7s, opacity .3s;
+  }
+  .speaker-switch .estado::before {
+    content: "";
+    display: inline-block;
+    width: .5em; height: .5em;
+    margin-right: .45em;
+    border-radius: 50%;
+    border: 1px solid currentColor;
+    vertical-align: .05em;
+  }
+  body.music-on .speaker-switch .estado { opacity: 1; }
+  body.music-on .speaker-switch .estado::before { background: var(--speaker); border-color: var(--speaker); }
+  body.lights-off .speaker-switch .estado { color: #eef2fa; }
 
   /* Halo cálido de la lámpara del centro */
   .glow {
@@ -305,19 +330,6 @@
   .bl { bottom: 1.6rem; left: 1.8rem; }
   .br { bottom: 1.6rem; right: 1.8rem; text-align: right; }
 
-  /* Control de música siempre visible, debajo de "muy pronto" */
-  .sound {
-    top: calc(1.6rem + 1.8em);
-    right: 1.8rem;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    font-family: inherit;
-    cursor: pointer;
-  }
-  .sound:hover { text-decoration: underline dashed; text-underline-offset: .3em; }
-
   .label .dot {
     display: inline-block;
     width: .5em; height: .5em;
@@ -397,7 +409,6 @@
     .tl, .tr { top: calc(1rem + env(safe-area-inset-top)); }
     .tl, .bl { left: 1rem; }
     .tr { right: 1rem; }
-    .sound { top: calc(1rem + env(safe-area-inset-top) + 1.8em); right: 1rem; }
     .bl { bottom: calc(1rem + env(safe-area-inset-bottom)); }
 
     /* Crédito vertical en el borde derecho, como la ficha al lado de un cuadro */
@@ -463,9 +474,9 @@
     <span class="speaker" style="left:16.22%; top:37.3%"></span>
     <span class="speaker" style="left:65.19%; top:38.93%"></span>
     <span class="speaker" style="left:86%;    top:38.24%"></span>
-    <button class="speaker-switch" type="button" aria-pressed="false" aria-label="Prender la música" style="left:16.22%; top:34.5%"></button>
-    <button class="speaker-switch" type="button" aria-pressed="false" aria-label="Prender la música" style="left:65.19%; top:36%"></button>
-    <button class="speaker-switch" type="button" aria-pressed="false" aria-label="Prender la música" style="left:86%;    top:35.5%"></button>
+    <button class="speaker-switch" type="button" aria-pressed="false" aria-label="Prender la música" style="left:16.22%; top:34.5%"><span class="estado">off</span></button>
+    <button class="speaker-switch" type="button" aria-pressed="false" aria-label="Prender la música" style="left:65.19%; top:36%"><span class="estado">off</span></button>
+    <button class="speaker-switch" type="button" aria-pressed="false" aria-label="Prender la música" style="left:86%;    top:35.5%"><span class="estado">off</span></button>
 
     <!-- El logo vive dentro de la escena: se mueve con el bar -->
     <div class="logo" id="logo">
@@ -628,7 +639,6 @@ c106 -66 185 -114 228 -138 17 -10 69 -44 114 -74 69 -46 90 -55 127 -55 46 0
 
   <p class="label tl">bar · restaurante</p>
   <p class="label tr"><span class="dot"></span>muy pronto</p>
-  <button class="label sound" id="sound" type="button" aria-pressed="false">♪ música: no</button>
   <p class="label bl"><a href="https://www.instagram.com/bar.rumor/" target="_blank" rel="noopener" aria-label="Instagram de rumor">@bar.rumor</a></p>
   <p class="label br">ilustraciones — paulina arango mora</p>
 
@@ -710,8 +720,6 @@ c106 -66 185 -114 228 -138 17 -10 69 -44 114 -74 69 -46 90 -55 127 -55 46 0
     document.body.classList.toggle('lights-off', off);
     // Barras del navegador (Safari, Chrome en Android) al mismo tono que la pared
     themeColor.setAttribute('content', off ? '#566d9d' : '#a7bfd9');
-    // La música también se apaga y parpadea con la luz
-    if (audio) audio.noche(off);
   }
 
   lamp.addEventListener('click', e => {
@@ -742,24 +750,18 @@ c106 -66 185 -114 228 -138 17 -10 69 -44 114 -74 69 -46 90 -55 127 -55 46 0
     tick();
   });
 
-  // --- Música: tocar un parlante (o "♪ música") la prende y la apaga ---
+  // --- Música: tocar un parlante la prende y la apaga ---
   // El loop solo se descarga la primera vez que alguien la prende, así no pesa al cargar la página.
-  // Con la luz apagada suena opaca, como desde el cuarto de al lado; al deslizar la escena,
-  // el sonido se va hacia el parlante que tengas más cerca.
+  // Al deslizar la escena, el sonido se va hacia el parlante que tengas más cerca.
   const MUSICA_URL = 'audio/rumor-loop.m4a';
   const VOLUMEN = 0.7;
-  const NOCHE_HZ = 650;                         // filtro con la luz apagada
   const SPK_X = [0.1622, 0.6519, 0.86];        // posición de los parlantes en la escena
   const speakers = [...document.querySelectorAll('.speaker')];
   const speakerBtns = [...document.querySelectorAll('.speaker-switch')];
-  const soundBtn = document.getElementById('sound');
   let musicOn = false, audio = null, nivel = 0, panSuave = 0;
 
   function crearAudio() {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const filtro = ctx.createBiquadFilter();
-    filtro.type = 'lowpass';
-    filtro.frequency.value = lightsOn ? 20000 : NOCHE_HZ;
     const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
     const gain = ctx.createGain();
     gain.gain.value = 0;
@@ -767,7 +769,6 @@ c106 -66 185 -114 228 -138 17 -10 69 -44 114 -74 69 -46 90 -55 127 -55 46 0
     analyser.fftSize = 512;
     const muestras = new Uint8Array(analyser.fftSize);
 
-    filtro.connect(pan || gain);
     if (pan) pan.connect(gain);
     gain.connect(ctx.destination);
 
@@ -779,7 +780,7 @@ c106 -66 185 -114 228 -138 17 -10 69 -44 114 -74 69 -46 90 -55 127 -55 46 0
         const src = ctx.createBufferSource();
         src.buffer = buffer;
         src.loop = true;                        // el loop ya viene con la unión suavizada
-        src.connect(filtro);
+        src.connect(pan || gain);
         src.connect(analyser);                  // solo para medir el volumen (ondas de los parlantes)
         src.start();
       })
@@ -800,9 +801,6 @@ c106 -66 185 -114 228 -138 17 -10 69 -44 114 -74 69 -46 90 -55 127 -55 46 0
           setTimeout(() => { if (!musicOn) ctx.suspend(); }, 1200);
         }
       },
-      noche(off) {
-        filtro.frequency.setTargetAtTime(off ? NOCHE_HZ : 20000, ctx.currentTime, off ? 0.08 : 0.04);
-      },
       pan(valor) { if (pan) pan.pan.value = valor; },
       nivel() {
         analyser.getByteTimeDomainData(muestras);
@@ -819,10 +817,8 @@ c106 -66 185 -114 228 -138 17 -10 69 -44 114 -74 69 -46 90 -55 127 -55 46 0
     speakerBtns.forEach(b => {
       b.setAttribute('aria-pressed', String(on));
       b.setAttribute('aria-label', on ? 'Apagar la música' : 'Prender la música');
+      b.querySelector('.estado').textContent = on ? 'on' : 'off';
     });
-    soundBtn.setAttribute('aria-pressed', String(on));
-    soundBtn.textContent = on ? '♪ música: sí' : '♪ música: no';
-    if (tipObj) tip.textContent = tipObj.etiqueta();
     if (!on && !audio) return;
     // En iPhone, que suene aunque el interruptor de silencio esté activado (Safari 16.4+)
     if (navigator.audioSession) navigator.audioSession.type = 'playback';
@@ -835,7 +831,6 @@ c106 -66 185 -114 228 -138 17 -10 69 -44 114 -74 69 -46 90 -55 127 -55 46 0
     speakerBtns.forEach(s => usados.add(s));
     setMusica(!musicOn);
   }));
-  soundBtn.addEventListener('click', () => setMusica(!musicOn));
 
   // Si cambias de pestaña o bloqueas el celular, la música se pausa y vuelve al regresar
   document.addEventListener('visibilitychange', () => {
@@ -876,11 +871,8 @@ c106 -66 185 -114 228 -138 17 -10 69 -44 114 -74 69 -46 90 -55 127 -55 46 0
       etiqueta: () => lightsOn ? 'apagar' : 'prender',
       pista: null,            // más adelante, p. ej.: 'toca la lámpara'
     },
-    ...speakerBtns.map(el => ({
-      el,
-      etiqueta: () => musicOn ? 'apagar música' : 'prender música',
-      pista: null,
-    })),
+    // Los parlantes ya muestran su "on" / "off": sin etiqueta junto al cursor, solo cuentan para la pista
+    ...speakerBtns.map(el => ({ el, etiqueta: null, pista: null })),
   ];
   const usados = new Set();   // objetos que la persona ya tocó: no se vuelven a señalar
 
@@ -888,6 +880,7 @@ c106 -66 185 -114 228 -138 17 -10 69 -44 114 -74 69 -46 90 -55 127 -55 46 0
   const tip = document.getElementById('tip');
   let tipObj = null;
   objetos.forEach(o => {
+    if (!o.etiqueta) return;
     o.el.addEventListener('pointerenter', e => {
       if (e.pointerType !== 'mouse') return;
       tipObj = o;
@@ -906,7 +899,7 @@ c106 -66 185 -114 228 -138 17 -10 69 -44 114 -74 69 -46 90 -55 127 -55 46 0
 
   // Celular: como no hay cursor, la etiqueta se queda pegada al objeto mientras está en pantalla
   function etiquetaMovil() {
-    const o = objetos.find(o => enPantalla(o.el));
+    const o = objetos.find(o => o.etiqueta && enPantalla(o.el));
     if (!o) { tip.classList.remove('on'); return; }
     const r = o.el.getBoundingClientRect();
     const texto = o.etiqueta();
